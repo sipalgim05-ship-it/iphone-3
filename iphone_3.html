@@ -1,0 +1,2252 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Classic Retro Phone OS</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    font-family: 'Helvetica Neue', Helvetica, Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    background: #000000;
+    overflow: hidden;
+  }
+
+  /* 베젤 없이 화면 전체를 꽉 채우는 레이아웃 */
+  .full-os-wrapper {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: #08080a;
+  }
+
+  /* 메인 디스플레이 영역 */
+  .screen-container {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    background: #000;
+    overflow: hidden;
+    filter: brightness(var(--screen-brightness, 1));
+    transition: filter 0.15s ease;
+  }
+
+  /* 미세한 유리 반사광 효과 */
+  .screen-gloss {
+    pointer-events: none;
+    position: absolute;
+    top: -10%;
+    left: -25%;
+    width: 85%;
+    height: 120%;
+    background: linear-gradient(105deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.015) 60%, transparent 61%);
+    z-index: 90;
+  }
+
+  /* 화면 꺼짐 오버레이 */
+  .sleep-overlay {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    z-index: 100;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .sleep-overlay.asleep {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* 상단 상태바 */
+  .status-bar {
+    position: relative;
+    z-index: 50;
+    height: 22px;
+    padding: 0 8px;
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.8);
+  }
+  .status-bar.lock-mode {
+    background: rgba(0, 0, 0, 0.45);
+  }
+  .status-left, .status-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .signal-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 1.5px;
+    height: 9px;
+  }
+  .signal-bars span {
+    width: 2.5px;
+    background: #fff;
+    border-radius: 0.5px;
+  }
+  .signal-bars span:nth-child(1) { height: 3px; }
+  .signal-bars span:nth-child(2) { height: 5px; }
+  .signal-bars span:nth-child(3) { height: 7px; }
+  .signal-bars span:nth-child(4) { height: 9px; }
+  .signal-bars span:nth-child(5) { height: 9px; opacity: 0.45; }
+
+  .lock-quick-btn {
+    background: rgba(255,255,255,0.18);
+    border: 1px solid rgba(255,255,255,0.3);
+    color: #fff;
+    border-radius: 4px;
+    font-size: 10px;
+    padding: 1px 5px;
+    cursor: pointer;
+  }
+
+  .battery-icon {
+    position: relative;
+    width: 20px;
+    height: 10px;
+    border: 1px solid #fff;
+    border-radius: 2px;
+    padding: 1px;
+    display: flex;
+    align-items: center;
+  }
+  .battery-icon::after {
+    content: '';
+    position: absolute;
+    right: -3px;
+    top: 2px;
+    width: 2px;
+    height: 4px;
+    background: #fff;
+    border-radius: 0 1px 1px 0;
+  }
+  .battery-fill {
+    width: 82%;
+    height: 100%;
+    background: linear-gradient(180deg, #9be868 0%, #48a819 100%);
+  }
+
+  /* 잠금 화면 (Slide to Unlock) */
+  .lock-screen {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background:
+      radial-gradient(circle at 25% 30%, rgba(255,255,255,0.45) 0%, transparent 18%),
+      radial-gradient(circle at 75% 45%, rgba(160,220,255,0.35) 0%, transparent 25%),
+      linear-gradient(180deg, #1b4d89 0%, #2c7bb6 45%, #163a66 100%);
+    transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+  }
+  .lock-screen.unlocked {
+    transform: translateY(-100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .lock-clock-box {
+    margin-top: 22px;
+    padding: 16px 0 20px;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0.42) 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.15);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.7);
+    text-align: center;
+    color: #fff;
+  }
+  .lock-time {
+    font-size: 68px;
+    font-weight: 200;
+    line-height: 1;
+    letter-spacing: -1px;
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
+  }
+  .lock-date {
+    margin-top: 8px;
+    font-size: 16px;
+    font-weight: 400;
+    color: #e4ebf5;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  }
+
+  /* 슬라이드 잠금해제 바 */
+  .lock-bottom-bar {
+    padding: 18px 20px;
+    background: linear-gradient(180deg, rgba(35, 35, 38, 0.88) 0%, rgba(10, 10, 12, 0.96) 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+  }
+  .slider-track {
+    position: relative;
+    max-width: 420px;
+    margin: 0 auto;
+    height: 52px;
+    border-radius: 13px;
+    background: linear-gradient(180deg, #09090b 0%, #1d1e22 100%);
+    border: 1px solid #3c3e45;
+    box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .slider-text {
+    padding-left: 52px;
+    font-size: 20px;
+    font-weight: 400;
+    letter-spacing: 0.5px;
+    background: linear-gradient(90deg, #555 0%, #fff 50%, #555 100%);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shimmer 2.4s linear infinite;
+    pointer-events: none;
+  }
+  @keyframes shimmer {
+    0% { background-position: 200% center; }
+    100% { background-position: -200% center; }
+  }
+
+  .slider-thumb {
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    width: 68px;
+    height: 42px;
+    border-radius: 10px;
+    background: linear-gradient(180deg, #ffffff 0%, #dcdde0 48%, #c2c4c9 52%, #e6e7eb 100%);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.8), inset 0 1px 0 #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    touch-action: none;
+  }
+  .slider-thumb:active {
+    cursor: grabbing;
+  }
+  .slider-thumb svg {
+    width: 26px;
+    height: 26px;
+    fill: #7b7e85;
+  }
+
+  /* 홈 화면 */
+  .home-screen {
+    position: absolute;
+    inset: 0;
+    padding-top: 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: #000000;
+    transition: background 0.4s ease;
+  }
+  .home-screen.wallpaper-droplets {
+    background:
+      radial-gradient(circle at 20% 25%, rgba(255,255,255,0.35) 0%, transparent 8%),
+      radial-gradient(circle at 75% 18%, rgba(255,255,255,0.28) 0%, transparent 11%),
+      radial-gradient(circle at 60% 60%, rgba(180,230,255,0.3) 0%, transparent 15%),
+      linear-gradient(180deg, #1b4d89 0%, #2c7bb6 50%, #14365e 100%);
+  }
+  .home-screen.wallpaper-earth {
+    background:
+      radial-gradient(circle at 50% 110%, #4da6ff 0%, #144d9c 38%, #040914 68%);
+  }
+
+  .app-grid {
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 18px 18px 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    row-gap: 18px;
+    column-gap: 14px;
+  }
+
+  .app-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+    transition: transform 0.1s ease;
+  }
+  .app-item:active {
+    transform: scale(0.92);
+    filter: brightness(0.8);
+  }
+
+  /* 스큐어모피즘 아이콘 + 상단 하이라이트 곡선 */
+  .app-icon {
+    position: relative;
+    width: 60px;
+    height: 60px;
+    border-radius: 13px;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.75), inset 0 1px 1px rgba(255, 255, 255, 0.6);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .app-icon::after {
+    content: '';
+    position: absolute;
+    top: -30px;
+    left: -10px;
+    width: 80px;
+    height: 54px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.12) 100%);
+    pointer-events: none;
+  }
+
+  .app-label {
+    margin-top: 5px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #fff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+    white-space: nowrap;
+  }
+
+  /* 개별 아이콘 디자인 */
+  .icon-messages { background: linear-gradient(180deg, #7be645 0%, #269c0d 100%); }
+  .icon-calendar { background: #f7f7f7; }
+  .icon-cal-top {
+    width: 100%;
+    height: 18px;
+    background: linear-gradient(180deg, #df3c31 0%, #9c140c 100%);
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    letter-spacing: 0.5px;
+  }
+  .icon-cal-num {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    font-weight: 700;
+    color: #1c1c1c;
+    line-height: 1;
+  }
+
+  .icon-photos { background: linear-gradient(180deg, #87d0f5 0%, #3788c9 100%); }
+  .icon-camera {
+    background: linear-gradient(180deg, #c5cbd4 0%, #636973 100%);
+  }
+  .camera-lens-ring {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: linear-gradient(180deg, #3c4047 0%, #15171a 100%);
+    border: 2px solid #e1e5eb;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .camera-lens-glass {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #4da6ff 0%, #183d7a 45%, #060b14 85%);
+    border: 2px solid #0d0f12;
+  }
+
+  .icon-weather { background: linear-gradient(180deg, #5eb5f7 0%, #1d64b8 100%); }
+  .icon-notes { background: linear-gradient(180deg, #fff394 0%, #f5da42 100%); }
+  .icon-notes-top {
+    position: absolute;
+    top: 0;
+    width: 100%;
+    height: 15px;
+    background: linear-gradient(180deg, #73391c 0%, #47200d 100%);
+    border-bottom: 2px solid #b52a24;
+  }
+  .icon-calc { background: linear-gradient(180deg, #f59331 0%, #c75b08 100%); }
+  .icon-settings { background: linear-gradient(180deg, #a6acb5 0%, #575c63 100%); }
+
+  /* 3D 유리 선반 독(Dock) */
+  .dock-area {
+    position: relative;
+    width: 100%;
+    height: 88px;
+    padding: 8px 18px 10px;
+    display: flex;
+    justify-content: center;
+    background: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.06) 45%, rgba(255,255,255,0.28) 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.35);
+    box-shadow: inset 0 12px 18px -10px rgba(255, 255, 255, 0.3);
+  }
+  .dock-inner {
+    width: 100%;
+    max-width: 480px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    column-gap: 14px;
+    align-items: center;
+    position: relative;
+    z-index: 2;
+  }
+  .dock-area::before {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 22px;
+    background: linear-gradient(180deg, rgba(210, 220, 235, 0.32) 0%, rgba(120, 130, 145, 0.45) 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.45);
+    pointer-events: none;
+  }
+
+  .icon-phone { background: linear-gradient(180deg, #6be33b 0%, #1c8f07 100%); }
+  .icon-mail { background: linear-gradient(180deg, #54b8f7 0%, #1a67bf 100%); }
+  .icon-safari { background: linear-gradient(180deg, #62c5fa 0%, #1b69c7 100%); }
+  .icon-ipod { background: linear-gradient(180deg, #ffb43b 0%, #e0610b 100%); }
+
+  /* 실행 중인 앱 컨테이너 */
+  .app-window {
+    position: absolute;
+    inset: 0;
+    padding-top: 22px;
+    background: #ebedf0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    transform: scale(0.15);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.25s cubic-bezier(0.2, 0.85, 0.3, 1), opacity 0.2s ease;
+  }
+  .app-window.active {
+    transform: scale(1);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* 클래식 파란색 그라데이션 네비게이션 바 (홈으로 돌아가는 버튼 제거됨) */
+  .nav-bar {
+    height: 44px;
+    padding: 0 12px;
+    background: linear-gradient(180deg, #9fb4cc 0%, #6d8ab0 50%, #58769e 51%, #49678f 100%);
+    border-bottom: 1px solid #2c3e57;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-weight: 700;
+    font-size: 17px;
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.55);
+    position: relative;
+  }
+  .nav-btn {
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(180deg, #7c97ba 0%, #48658c 50%, #3b567a 51%, #47658c 100%);
+    border: 1px solid #293c54;
+    border-radius: 5px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    cursor: pointer;
+  }
+  .nav-btn:active {
+    filter: brightness(0.85);
+  }
+
+  .app-body {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 카메라 앱 (실제 기기 카메라 연동 + 사진/동영상 모드 + 전후면 전환) */
+  .camera-container {
+    position: relative;
+    flex: 1;
+    background: #000;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .camera-viewfinder {
+    position: relative;
+    flex: 1;
+    background: #0a0a0c;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .camera-viewfinder video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .camera-viewfinder video.mirror {
+    transform: scaleX(-1);
+  }
+
+  /* 카메라 상단 HUD (전/후면 카메라 전환 및 녹화 타이머) */
+  .cam-hud-top {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    right: 12px;
+    z-index: 12;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+  }
+  .cam-hud-top > * {
+    pointer-events: auto;
+  }
+  .cam-pill-btn {
+    padding: 5px 11px;
+    border-radius: 15px;
+    background: rgba(25, 28, 34, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+  }
+  .rec-timer-badge {
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: rgba(180, 20, 20, 0.85);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    gap: 6px;
+  }
+  .rec-timer-badge.active {
+    display: flex;
+  }
+  .rec-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #fff;
+    animation: blinkRec 1s infinite;
+  }
+  @keyframes blinkRec {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.2; }
+  }
+
+  /* 카메라 조리개(아이리스) 닫힘 애니메이션 오버레이 */
+  .shutter-iris {
+    position: absolute;
+    inset: 0;
+    background: #1c1e22;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.1s ease;
+    z-index: 15;
+  }
+  .shutter-iris.snap {
+    opacity: 1;
+  }
+
+  .camera-error-box {
+    padding: 20px;
+    text-align: center;
+    color: #fff;
+    z-index: 10;
+  }
+
+  .camera-toolbar {
+    height: 80px;
+    padding: 0 16px;
+    background: linear-gradient(180deg, #e3e6eb 0%, #b4bac4 50%, #9ea5b0 100%);
+    border-top: 1px solid #595e66;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .cam-thumb-preview {
+    width: 48px;
+    height: 48px;
+    border-radius: 6px;
+    border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+    background: #222;
+    overflow: hidden;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #aaa;
+    font-size: 11px;
+    position: relative;
+  }
+  .cam-thumb-preview img, .cam-thumb-preview video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .cam-shutter-btn {
+    width: 82px;
+    height: 46px;
+    border-radius: 23px;
+    border: 1px solid #5e636b;
+    background: linear-gradient(180deg, #ffffff 0%, #d4d8de 50%, #bfc4cc 100%);
+    box-shadow: 0 2px 5px rgba(0,0,0,0.45), inset 0 1px 0 #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .cam-shutter-btn:active {
+    transform: scale(0.95);
+  }
+  .video-record-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ff5e5e, #c91414);
+    box-shadow: inset 0 1px 2px rgba(255,255,255,0.6);
+    transition: all 0.15s ease;
+  }
+  .video-record-dot.recording {
+    border-radius: 4px;
+    width: 18px;
+    height: 18px;
+  }
+
+  /* 3GS 스타일 사진/동영상 전환 토글 */
+  .cam-mode-switch {
+    display: flex;
+    background: #464a52;
+    border-radius: 14px;
+    padding: 2px;
+    border: 1px solid #2c2f36;
+  }
+  .cam-mode-opt {
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #d0d4dc;
+    border-radius: 12px;
+    cursor: pointer;
+  }
+  .cam-mode-opt.active {
+    background: linear-gradient(180deg, #ffffff 0%, #cfd4dc 100%);
+    color: #1c1e21;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.4);
+  }
+
+  /* 갤러리 (사진 & 동영상 앨범) */
+  .gallery-tabs {
+    display: flex;
+    background: #d0d5dd;
+    border-bottom: 1px solid #9aa1ad;
+    padding: 6px 12px;
+    gap: 6px;
+  }
+  .gallery-tab {
+    flex: 1;
+    padding: 6px 0;
+    text-align: center;
+    font-size: 12.5px;
+    font-weight: 700;
+    border-radius: 6px;
+    background: linear-gradient(180deg, #f5f7fa 0%, #dce0e8 100%);
+    border: 1px solid #9aa1ad;
+    color: #363b42;
+    cursor: pointer;
+  }
+  .gallery-tab.active {
+    background: linear-gradient(180deg, #5c7da8 0%, #3b5880 100%);
+    color: #fff;
+    border-color: #263b57;
+  }
+  .photo-grid {
+    padding: 6px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    background: #fff;
+    flex: 1;
+    align-content: start;
+  }
+  .photo-cell {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    background: #1c1e21;
+    border: 1px solid #bbb;
+    overflow: hidden;
+    cursor: pointer;
+  }
+  .photo-cell img, .photo-cell video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .video-badge-overlay {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 3px 6px;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  /* 앱 1: 전화 (키패드) */
+  .dial-display {
+    height: 68px;
+    background: linear-gradient(180deg, #2d343d 0%, #181c21 100%);
+    color: #fff;
+    font-size: 30px;
+    font-weight: 300;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #000;
+  }
+  .dial-pad {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: #1a1d21;
+  }
+  .dial-key {
+    background: linear-gradient(180deg, #3c424a 0%, #262a30 100%);
+    border: 1px solid #16181c;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .dial-key:active {
+    background: #1874cd;
+  }
+  .dial-key strong { font-size: 26px; line-height: 1; }
+  .dial-key span { font-size: 9px; color: #aeb6bf; letter-spacing: 1px; margin-top: 2px; }
+  .call-btn-row {
+    height: 58px;
+    padding: 6px 12px;
+    background: #141619;
+    display: flex;
+    gap: 8px;
+  }
+  .btn-call {
+    flex: 1;
+    border-radius: 8px;
+    border: 1px solid #1b5e10;
+    background: linear-gradient(180deg, #6ee03f 0%, #2b9c0e 50%, #218508 51%, #2ea611 100%);
+    color: #fff;
+    font-size: 18px;
+    font-weight: 700;
+    text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.5);
+    cursor: pointer;
+  }
+
+  /* 앱 2: 계산기 */
+  .calc-screen {
+    height: 90px;
+    padding: 10px 16px;
+    background: linear-gradient(180deg, #d8e3c8 0%, #c1cfa9 100%);
+    border-bottom: 2px solid #595e52;
+    box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.25);
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    font-size: 42px;
+    font-weight: 600;
+    color: #1f2419;
+    overflow: hidden;
+  }
+  .calc-grid {
+    flex: 1;
+    padding: 10px;
+    background: #2b2d30;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .calc-btn {
+    border-radius: 8px;
+    border: 1px solid #141517;
+    background: linear-gradient(180deg, #63676e 0%, #3d4045 50%, #313338 51%, #42454a 100%);
+    color: #fff;
+    font-size: 22px;
+    font-weight: 700;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    cursor: pointer;
+  }
+  .calc-btn:active { filter: brightness(0.8); }
+  .calc-btn.op {
+    background: linear-gradient(180deg, #f59c38 0%, #d46d0d 50%, #bd5d06 51%, #db7616 100%);
+  }
+  .calc-btn.fn {
+    background: linear-gradient(180deg, #989da6 0%, #6d7178 50%, #5e6269 51%, #747880 100%);
+  }
+
+  /* 앱 3: 메모 (노란 줄노트) */
+  .notes-wrap {
+    flex: 1;
+    background:
+      linear-gradient(90deg, transparent 34px, #e38d8d 34px, #e38d8d 36px, transparent 36px),
+      repeating-linear-gradient(180deg, #fdf5a6 0px, #fdf5a6 27px, #d4c66a 28px);
+    padding: 6px 14px 14px 44px;
+    display: flex;
+  }
+  .notes-textarea {
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: transparent;
+    resize: none;
+    outline: none;
+    font-size: 16px;
+    line-height: 28px;
+    color: #3b2614;
+    font-weight: 500;
+  }
+
+  /* 앱 4: 메시지 (초록 말풍선) */
+  .chat-list {
+    flex: 1;
+    padding: 14px;
+    background: #dbe2ed;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+  }
+  .bubble {
+    max-width: 78%;
+    padding: 9px 14px;
+    border-radius: 16px;
+    font-size: 14.5px;
+    line-height: 1.35;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  }
+  .bubble.recv {
+    align-self: flex-start;
+    background: linear-gradient(180deg, #ffffff 0%, #e1e4e8 100%);
+    border: 1px solid #b5bac2;
+    color: #111;
+  }
+  .bubble.sent {
+    align-self: flex-end;
+    background: linear-gradient(180deg, #9be858 0%, #5ec21b 100%);
+    border: 1px solid #3c8c08;
+    color: #0e2402;
+  }
+  .chat-input-bar {
+    padding: 8px 10px;
+    background: linear-gradient(180deg, #e1e4e8 0%, #b8bec7 100%);
+    border-top: 1px solid #8a9099;
+    display: flex;
+    gap: 6px;
+  }
+  .chat-input-bar input {
+    flex: 1;
+    border-radius: 14px;
+    border: 1px solid #8a9099;
+    padding: 6px 12px;
+    font-size: 14px;
+    outline: none;
+  }
+
+  /* 앱 5: iPod 음악 플레이어 */
+  .ipod-wrap {
+    flex: 1;
+    background: linear-gradient(180deg, #1d1f24 0%, #090a0c 100%);
+    color: #fff;
+    padding: 20px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .album-art {
+    width: 190px;
+    height: 190px;
+    border-radius: 6px;
+    background: linear-gradient(135deg, #ff7e29 0%, #d42663 50%, #3d2c8d 100%);
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.5);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 12px;
+  }
+  .ipod-controls {
+    width: 100%;
+    max-width: 420px;
+    padding: 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .ipod-btns {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+  }
+  .ipod-btn {
+    background: none;
+    border: none;
+    color: #fff;
+    font-size: 26px;
+    cursor: pointer;
+  }
+
+  /* 앱 6: 설정 (풍부한 제어 기능 추가) */
+  .settings-wrap {
+    flex: 1;
+    padding: 14px;
+    background: repeating-linear-gradient(90deg, #cbd2dc 0px, #cbd2dc 6px, #c2cad6 6px, #c2cad6 8px);
+    overflow-y: auto;
+  }
+  .settings-section-title {
+    max-width: 480px;
+    margin: 12px auto 6px;
+    padding-left: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #46505e;
+    text-shadow: 0 1px 0 rgba(255,255,255,0.7);
+  }
+  .settings-group {
+    max-width: 480px;
+    margin: 0 auto 12px;
+    background: #fff;
+    border-radius: 10px;
+    border: 1px solid #9da5b0;
+    overflow: hidden;
+  }
+  .settings-row {
+    padding: 12px 14px;
+    border-bottom: 1px solid #d9dde3;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: #1c1e21;
+    gap: 10px;
+  }
+  .settings-row:last-child { border-bottom: none; }
+
+  .classic-switch {
+    width: 76px;
+    height: 27px;
+    border-radius: 14px;
+    background: linear-gradient(180deg, #b5b9bf 0%, #e4e7eb 100%);
+    border: 1px solid #8a8f96;
+    position: relative;
+    cursor: pointer;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 9px;
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .classic-switch.on {
+    background: linear-gradient(180deg, #2568c7 0%, #5299f2 100%);
+    border-color: #1b4d96;
+    color: #fff;
+  }
+  .classic-switch .knob {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 38px;
+    height: 25px;
+    border-radius: 13px;
+    background: linear-gradient(180deg, #ffffff 0%, #d4d7dc 100%);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    transition: left 0.2s ease;
+  }
+  .classic-switch.on .knob {
+    left: 36px;
+  }
+
+  .settings-select {
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid #9da5b0;
+    background: #f5f7fa;
+    font-size: 13px;
+    font-weight: 600;
+    color: #2c4363;
+  }
+
+  .settings-slider {
+    width: 140px;
+    accent-color: #3672c7;
+  }
+
+  /* 화면 하단 꽉 차는 클래식 물리 홈 버튼 독 바 */
+  .home-btn-dock {
+    height: 82px;
+    width: 100%;
+    background: linear-gradient(180deg, #16171a 0%, #070709 100%);
+    border-top: 1px solid #2b2e36;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .home-button {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 85%, #2b2d33 0%, #0a0a0c 68%, #000 100%);
+    border: 2px solid #32363d;
+    box-shadow:
+      inset 0 3px 6px rgba(0, 0, 0, 0.95),
+      0 1px 1px rgba(255, 255, 255, 0.18);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.08s ease;
+  }
+  .home-button:active {
+    transform: scale(0.94);
+  }
+  .home-square {
+    width: 18px;
+    height: 18px;
+    border: 1.8px solid #969ba3;
+    border-radius: 4px;
+  }
+</style>
+</head>
+<body>
+
+<div class="full-os-wrapper">
+  <!-- 꽉 차는 메인 디스플레이 화면 -->
+  <div class="screen-container" id="screenContainer">
+    <div class="screen-gloss"></div>
+    <div class="sleep-overlay" id="sleepOverlay"></div>
+
+    <!-- 상단 상태바 -->
+    <div class="status-bar lock-mode" id="statusBar">
+      <div class="status-left">
+        <div class="signal-bars" id="signalBars">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <span id="carrierDisplay">OLLEH</span>
+        <span id="networkDisplay">3G</span>
+      </div>
+      <div id="statusTime">10:23 PM</div>
+      <div class="status-right">
+        <button class="lock-quick-btn" id="sleepBtn" title="화면 잠금">잠금</button>
+        <span id="lockIcon">🔒</span>
+        <span id="batteryPctText" style="display:none; font-size:10px;">82%</span>
+        <div class="battery-icon"><div class="battery-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- 1. 잠금 화면 -->
+    <div class="lock-screen" id="lockScreen">
+      <div class="lock-clock-box">
+        <div class="lock-time" id="lockTime">10:23</div>
+        <div class="lock-date" id="lockDate">12월 15일 화요일</div>
+      </div>
+      <div class="lock-bottom-bar">
+        <div class="slider-track" id="sliderTrack">
+          <div class="slider-text">밀어서 잠금해제</div>
+          <div class="slider-thumb" id="sliderThumb">
+            <svg viewBox="0 0 24 24"><path d="M4 11h10.17l-4.59-4.59L11 5l7 7-7 7-1.41-1.41L14.17 13H4v-2z"/></svg>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. 홈 화면 -->
+    <div class="home-screen" id="homeScreen">
+      <div class="app-grid">
+        <!-- 메시지 -->
+        <div class="app-item" onclick="openApp('messages')">
+          <div class="app-icon icon-messages">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><path d="M12 3C6.48 3 2 6.58 2 11c0 2.13 1.05 4.06 2.75 5.49L4 21l4.84-2.18c1.01.24 2.07.38 3.16.38 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/></svg>
+          </div>
+          <div class="app-label">메시지</div>
+        </div>
+
+        <!-- 캘린더 -->
+        <div class="app-item" onclick="openApp('calendar')">
+          <div class="app-icon icon-calendar">
+            <div class="icon-cal-top" id="calIconDay">화요일</div>
+            <div class="icon-cal-num" id="calIconNum">15</div>
+          </div>
+          <div class="app-label">캘린더</div>
+        </div>
+
+        <!-- 갤러리 (사진 & 동영상) -->
+        <div class="app-item" onclick="openApp('gallery')">
+          <div class="app-icon icon-photos">
+            <svg width="38" height="38" viewBox="0 0 64 64">
+              <circle cx="32" cy="32" r="22" fill="#ffd426"/>
+              <circle cx="32" cy="32" r="10" fill="#784421"/>
+            </svg>
+          </div>
+          <div class="app-label">갤러리</div>
+        </div>
+
+        <!-- 카메라 (실제 기기 카메라 + 동영상 촬영) -->
+        <div class="app-item" onclick="openApp('camera')">
+          <div class="app-icon icon-camera">
+            <div class="camera-lens-ring">
+              <div class="camera-lens-glass"></div>
+            </div>
+          </div>
+          <div class="app-label">카메라</div>
+        </div>
+
+        <!-- 날씨 -->
+        <div class="app-item" onclick="openApp('weather')">
+          <div class="app-icon icon-weather">
+            <span style="font-size:28px; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.4));">☀️</span>
+            <span style="color:#fff; font-size:11px; font-weight:700;">7°</span>
+          </div>
+          <div class="app-label">날씨</div>
+        </div>
+
+        <!-- 메모 -->
+        <div class="app-item" onclick="openApp('notes')">
+          <div class="app-icon icon-notes">
+            <div class="icon-notes-top"></div>
+          </div>
+          <div class="app-label">메모</div>
+        </div>
+
+        <!-- 계산기 -->
+        <div class="app-item" onclick="openApp('calculator')">
+          <div class="app-icon icon-calc">
+            <span style="color:#fff; font-size:26px; font-weight:700;">+ −<br>× ÷</span>
+          </div>
+          <div class="app-label">계산기</div>
+        </div>
+
+        <!-- 설정 -->
+        <div class="app-item" onclick="openApp('settings')">
+          <div class="app-icon icon-settings">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="#e6e8eb"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
+          </div>
+          <div class="app-label">설정</div>
+        </div>
+      </div>
+
+      <!-- 하단 유리 선반 Dock -->
+      <div class="dock-area">
+        <div class="dock-inner">
+          <div class="app-item" onclick="openApp('phone')">
+            <div class="app-icon icon-phone">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="#fff"><path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>
+            </div>
+            <div class="app-label">전화</div>
+          </div>
+
+          <div class="app-item" onclick="openApp('mail')">
+            <div class="app-icon icon-mail">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="#fff"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/></svg>
+            </div>
+            <div class="app-label">Mail</div>
+          </div>
+
+          <div class="app-item" onclick="openApp('safari')">
+            <div class="app-icon icon-safari">
+              <svg width="38" height="38" viewBox="0 0 48 48">
+                <circle cx="24" cy="24" r="20" fill="#fff" opacity="0.9"/>
+                <polygon points="24,10 28,24 24,38 20,24" fill="#e63946" transform="rotate(42 24 24)"/>
+              </svg>
+            </div>
+            <div class="app-label">Safari</div>
+          </div>
+
+          <div class="app-item" onclick="openApp('ipod')">
+            <div class="app-icon icon-ipod">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="#fff"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+            </div>
+            <div class="app-label">iPod</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. 앱 실행 창 (상단 '홈' 버튼 제거 -> 하단 원형 홈 버튼으로만 복귀) -->
+    <div class="app-window" id="appWindow">
+      <div class="nav-bar" id="appNavBar">
+        <span id="appTitle">앱</span>
+      </div>
+      <div class="app-body" id="appBody"></div>
+    </div>
+  </div>
+
+  <!-- 하단 전체 너비 홈 버튼 영역 -->
+  <div class="home-btn-dock">
+    <div class="home-button" id="homeButton" title="홈 버튼 (누르면 홈으로 이동)">
+      <div class="home-square"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // OS 전역 설정 상태
+  const osSettings = {
+    soundEffects: true,
+    keyboardClick: true,
+    wallpaper: 'black', // 'black' | 'droplets' | 'earth'
+    carrier: 'OLLEH',
+    airplaneMode: false,
+    showBatteryPct: false,
+    brightness: 100
+  };
+
+  // 실시간 시계 및 날짜 업데이트
+  function updateClocks() {
+    const now = new Date();
+    const h = now.getHours();
+    const m = String(now.getMinutes()).padStart(2, '0');
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 || 12;
+
+    document.getElementById('statusTime').textContent = `${h12}:${m} ${ampm}`;
+    document.getElementById('lockTime').textContent = `${String(h).padStart(2, '0')}:${m}`;
+
+    const days = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+    const month = now.getMonth() + 1;
+    const date = now.getDate();
+    const dayName = days[now.getDay()];
+
+    document.getElementById('lockDate').textContent = `${month}월 ${date}일 ${dayName}`;
+    document.getElementById('calIconDay').textContent = dayName;
+    document.getElementById('calIconNum').textContent = date;
+  }
+  updateClocks();
+  setInterval(updateClocks, 1000);
+
+  // 정교한 물리 효과음 엔진 (Web Audio API: 백색소음 + 필터 + 엔벨로프로 실제 기계식 사운드 합성)
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+    return audioCtx;
+  }
+
+  function createNoiseBuffer(ctx, durationSec) {
+    const sampleRate = ctx.sampleRate;
+    const length = Math.floor(sampleRate * durationSec);
+    const buffer = ctx.createBuffer(1, length, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    return buffer;
+  }
+
+  // 진짜 기계식 카메라 셔터음 (미러 업 + 셔터 막 개폐 2단계 찰칵 소리)
+  function playRealShutterSound() {
+    if (!osSettings.soundEffects) return;
+    const ctx = getAudioCtx();
+    const now = ctx.currentTime;
+
+    function triggerMechanicalClick(startTime, centerFreq, qVal, dur, gainPeak) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = createNoiseBuffer(ctx, dur);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(centerFreq, startTime);
+      filter.Q.setValueAtTime(qVal, startTime);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, startTime);
+      gain.gain.linearRampToValueAtTime(gainPeak, startTime + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + dur);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      noise.start(startTime);
+      noise.stop(startTime + dur);
+    }
+
+    // 1단계: 셔터 열림 (찰)
+    triggerMechanicalClick(now, 2400, 2.2, 0.045, 0.55);
+    // 2단계: 55ms 후 셔터 닫힘 (칵)
+    triggerMechanicalClick(now + 0.055, 1650, 2.8, 0.055, 0.65);
+  }
+
+  // 동영상 녹화 시작/종료 비프음 (클래식 3GS 캠코더 딩동 사운드)
+  function playVideoBeepSound(isStart = true) {
+    if (!osSettings.soundEffects) return;
+    const ctx = getAudioCtx();
+    const now = ctx.currentTime;
+    const freqs = isStart ? [880, 1174.66] : [1174.66, 880];
+
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + idx * 0.09);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.09);
+      gain.gain.linearRampToValueAtTime(0.18, now + idx * 0.09 + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.14);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.09);
+      osc.stop(now + idx * 0.09 + 0.15);
+    });
+  }
+
+  // 클래식 잠금/잠금해제 찰칵 사운드
+  function playLockClickSound(isUnlock = true) {
+    if (!osSettings.soundEffects) return;
+    const ctx = getAudioCtx();
+    const now = ctx.currentTime;
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = createNoiseBuffer(ctx, 0.035);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(isUnlock ? 3100 : 1900, now);
+    filter.Q.setValueAtTime(4.0, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.45, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.035);
+  }
+
+  // 클래식 키보드/터치 톡(Tock) 사운드
+  function playTockSound() {
+    if (!osSettings.soundEffects || !osSettings.keyboardClick) return;
+    const ctx = getAudioCtx();
+    const now = ctx.currentTime;
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = createNoiseBuffer(ctx, 0.018);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1450, now);
+    filter.Q.setValueAtTime(3.2, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.018);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 0.018);
+  }
+
+  // 물리 홈 버튼 클릭 사운드
+  function playHomeButtonSound() {
+    if (!osSettings.soundEffects) return;
+    const ctx = getAudioCtx();
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.035);
+
+    gain.gain.setValueAtTime(0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.035);
+  }
+
+  // 밀어서 잠금해제 드래그 로직
+  const lockScreen = document.getElementById('lockScreen');
+  const statusBar = document.getElementById('statusBar');
+  const lockIcon = document.getElementById('lockIcon');
+  const track = document.getElementById('sliderTrack');
+  const thumb = document.getElementById('sliderThumb');
+
+  let isDragging = false;
+  let startX = 0;
+  let currentLeft = 4;
+
+  function onDragStart(clientX) {
+    isDragging = true;
+    startX = clientX - currentLeft;
+    thumb.style.transition = 'none';
+  }
+
+  function onDragMove(clientX) {
+    if (!isDragging) return;
+    const maxLeft = track.clientWidth - thumb.clientWidth - 4;
+    currentLeft = Math.max(4, Math.min(clientX - startX, maxLeft));
+    thumb.style.left = `${currentLeft}px`;
+  }
+
+  function onDragEnd() {
+    if (!isDragging) return;
+    isDragging = false;
+    const maxLeft = track.clientWidth - thumb.clientWidth - 4;
+    if (currentLeft >= maxLeft * 0.8) {
+      playLockClickSound(true);
+      lockScreen.classList.add('unlocked');
+      statusBar.classList.remove('lock-mode');
+      lockIcon.style.display = 'none';
+    }
+    thumb.style.transition = 'left 0.25s ease';
+    currentLeft = 4;
+    thumb.style.left = '4px';
+  }
+
+  thumb.addEventListener('mousedown', (e) => onDragStart(e.clientX));
+  window.addEventListener('mousemove', (e) => onDragMove(e.clientX));
+  window.addEventListener('mouseup', onDragEnd);
+
+  thumb.addEventListener('touchstart', (e) => onDragStart(e.touches[0].clientX), { passive: true });
+  window.addEventListener('touchmove', (e) => onDragMove(e.touches[0].clientX), { passive: true });
+  window.addEventListener('touchend', onDragEnd);
+
+  // 상단 잠금 버튼 및 하단 원형 홈 버튼 제어
+  const sleepOverlay = document.getElementById('sleepOverlay');
+  let isAsleep = false;
+
+  document.getElementById('sleepBtn').addEventListener('click', () => {
+    playLockClickSound(false);
+    closeApp();
+    lockScreen.classList.remove('unlocked');
+    statusBar.classList.add('lock-mode');
+    lockIcon.style.display = 'inline';
+  });
+
+  document.getElementById('homeButton').addEventListener('click', () => {
+    playHomeButtonSound();
+    if (isAsleep) {
+      isAsleep = false;
+      sleepOverlay.classList.remove('asleep');
+      return;
+    }
+    closeApp();
+  });
+
+  // 앱 상태 및 갤러리 데이터 (사진 & 동영상 통합 저장)
+  let savedMemo = '2009년 감성의 레트로 스마트폰 메모장입니다.\n하단 원형 홈 버튼을 누르면 홈 화면으로 돌아갑니다.';
+  let chatHistory = [
+    { type: 'recv', text: '실제 카메라랑 동영상 녹화 기능 잘 작동해?' },
+    { type: 'sent', text: '응! 전·후면 전환도 되고 찍은 영상은 갤러리에서 바로 재생돼.' }
+  ];
+  let galleryItems = []; // { type: 'photo' | 'video', url: string, duration?: string, timestamp: string }
+  let activeCameraStream = null;
+  let activeMediaRecorder = null;
+  let recTimerInterval = null;
+
+  let isPlayingMusic = false;
+  let trackIdx = 0;
+  const tracks = [
+    { title: 'Classic Marimba Remix', artist: 'Retro Ringtone Band' },
+    { title: 'Cover Flow Memories', artist: '2009 Acoustic' },
+    { title: '3G Night Drive', artist: 'Synth Wave' }
+  ];
+
+  const appWindow = document.getElementById('appWindow');
+  const appTitle = document.getElementById('appTitle');
+  const appBody = document.getElementById('appBody');
+
+  function stopCameraResources() {
+    if (recTimerInterval) {
+      clearInterval(recTimerInterval);
+      recTimerInterval = null;
+    }
+    if (activeMediaRecorder && activeMediaRecorder.state !== 'inactive') {
+      try { activeMediaRecorder.stop(); } catch (e) {}
+    }
+    activeMediaRecorder = null;
+    if (activeCameraStream) {
+      activeCameraStream.getTracks().forEach(t => t.stop());
+      activeCameraStream = null;
+    }
+  }
+
+  function openApp(name) {
+    playTockSound();
+    stopCameraResources();
+    appWindow.classList.add('active');
+
+    if (name === 'camera') {
+      appTitle.textContent = '카메라';
+      renderCameraApp();
+    } else if (name === 'gallery') {
+      appTitle.textContent = '갤러리';
+      renderGalleryApp('all');
+    } else if (name === 'phone') {
+      appTitle.textContent = '키패드';
+      renderPhoneApp();
+    } else if (name === 'calculator') {
+      appTitle.textContent = '계산기';
+      renderCalculatorApp();
+    } else if (name === 'notes') {
+      appTitle.textContent = '메모';
+      renderNotesApp();
+    } else if (name === 'messages') {
+      appTitle.textContent = '메시지';
+      renderMessagesApp();
+    } else if (name === 'ipod') {
+      appTitle.textContent = '지금 재생 중';
+      renderIpodApp();
+    } else if (name === 'settings') {
+      appTitle.textContent = '설정';
+      renderSettingsApp();
+    } else {
+      appTitle.textContent = name.toUpperCase();
+      appBody.innerHTML = `
+        <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; color:#4a515c;">
+          <div style="font-size:44px; margin-bottom:12px;">📱</div>
+          <div style="font-weight:700; font-size:17px; margin-bottom:6px;">클래식 ${name.toUpperCase()} 앱</div>
+          <div style="font-size:13px;">하단 원형 홈 버튼을 눌러 홈 화면으로 돌아갈 수 있습니다.</div>
+        </div>
+      `;
+    }
+  }
+
+  function closeApp() {
+    stopCameraResources();
+    appWindow.classList.remove('active');
+  }
+
+  // 실제 카메라 연동 앱 (사진 촬영 + 동영상 녹화 + 전/후면 전환)
+  function renderCameraApp() {
+    let facingMode = 'environment'; // 'environment' (후면) | 'user' (전면)
+    let captureMode = 'photo'; // 'photo' | 'video'
+    let isRecording = false;
+    let recordedChunks = [];
+    let recSeconds = 0;
+
+    appBody.innerHTML = `
+      <div class="camera-container">
+        <div class="camera-viewfinder" id="camViewfinder">
+          <div class="cam-hud-top">
+            <div class="rec-timer-badge" id="recBadge">
+              <div class="rec-dot"></div>
+              <span id="recTimerText">00:00</span>
+            </div>
+            <div style="flex:1;"></div>
+            <button class="cam-pill-btn" id="switchFacingBtn">🔄 카메라 전환</button>
+          </div>
+          <div class="shutter-iris" id="shutterIris"></div>
+          <video id="camVideo" autoplay playsinline muted></video>
+          <div class="camera-error-box" id="camErrorBox" style="display:none;"></div>
+        </div>
+        <div class="camera-toolbar">
+          <div class="cam-thumb-preview" id="camThumbBtn" title="갤러리 열기">
+            ${renderLatestThumbHtml()}
+          </div>
+          <button class="cam-shutter-btn" id="shutterBtn" title="촬영 / 녹화">
+            <div id="shutterIconWrap">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="#2c3036"><path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.65 0-3 1.35-3 3s1.35 3 3 3 3-1.35 3-3-1.35-3-3-3z"/></svg>
+            </div>
+          </button>
+          <div class="cam-mode-switch" id="modeSwitch">
+            <div class="cam-mode-opt active" data-mode="photo">사진</div>
+            <div class="cam-mode-opt" data-mode="video">동영상</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const videoEl = document.getElementById('camVideo');
+    const errorBox = document.getElementById('camErrorBox');
+    const irisEl = document.getElementById('shutterIris');
+    const thumbBtn = document.getElementById('camThumbBtn');
+    const shutterIconWrap = document.getElementById('shutterIconWrap');
+    const recBadge = document.getElementById('recBadge');
+    const recTimerText = document.getElementById('recTimerText');
+
+    function renderLatestThumbHtml() {
+      if (!galleryItems.length) return '갤러리';
+      const latest = galleryItems[0];
+      if (latest.type === 'video') {
+        return `<video src="${latest.url}" muted></video>`;
+      }
+      return `<img src="${latest.url}" alt="최근 촬영">`;
+    }
+
+    async function startRealCamera() {
+      stopCameraResources();
+      errorBox.style.display = 'none';
+      videoEl.style.display = 'block';
+      videoEl.classList.toggle('mirror', facingMode === 'user');
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        videoEl.style.display = 'none';
+        errorBox.style.display = 'block';
+        errorBox.innerHTML = `<div style="font-size:15px; font-weight:700; margin-bottom:8px;">이 브라우저는 카메라 API를 지원하지 않습니다</div><div style="font-size:12px; color:#ccc;">최신 모바일 브라우저 또는 HTTPS 환경에서 실행해 주세요.</div>`;
+        return;
+      }
+
+      try {
+        const constraints = {
+          video: { facingMode: { ideal: facingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: captureMode === 'video'
+        };
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        activeCameraStream = stream;
+        videoEl.srcObject = stream;
+      } catch (err) {
+        // 마이크 권한이 거부된 경우 비디오만으로 재시도
+        try {
+          const videoOnlyStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: facingMode } },
+            audio: false
+          });
+          activeCameraStream = videoOnlyStream;
+          videoEl.srcObject = videoOnlyStream;
+        } catch (err2) {
+          videoEl.style.display = 'none';
+          errorBox.style.display = 'block';
+          errorBox.innerHTML = `
+            <div style="font-size:32px; margin-bottom:8px;">📷</div>
+            <div style="font-size:15px; font-weight:700; margin-bottom:6px;">카메라 접근 권한이 필요합니다</div>
+            <div style="font-size:12px; color:#ccc; margin-bottom:14px;">브라우저 주소창의 카메라 권한을 허용한 뒤 다시 시도해 주세요.</div>
+            <button class="nav-btn" id="retryCamBtn">카메라 다시 연결</button>
+          `;
+          const retryBtn = document.getElementById('retryCamBtn');
+          if (retryBtn) retryBtn.addEventListener('click', startRealCamera);
+        }
+      }
+    }
+
+    startRealCamera();
+
+    // 전/후면 카메라 전환
+    document.getElementById('switchFacingBtn').addEventListener('click', () => {
+      if (isRecording) return;
+      playTockSound();
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      startRealCamera();
+    });
+
+    // 사진 / 동영상 모드 전환
+    document.querySelectorAll('.cam-mode-opt').forEach(opt => {
+      opt.addEventListener('click', () => {
+        if (isRecording) return;
+        const newMode = opt.dataset.mode;
+        if (newMode === captureMode) return;
+        playTockSound();
+        captureMode = newMode;
+        document.querySelectorAll('.cam-mode-opt').forEach(el => el.classList.remove('active'));
+        opt.classList.add('active');
+
+        if (captureMode === 'photo') {
+          shutterIconWrap.innerHTML = `<svg width="26" height="26" viewBox="0 0 24 24" fill="#2c3036"><path d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.65 0-3 1.35-3 3s1.35 3 3 3 3-1.35 3-3-1.35-3-3-3z"/></svg>`;
+        } else {
+          shutterIconWrap.innerHTML = `<div class="video-record-dot" id="recDotIcon"></div>`;
+          startRealCamera(); // 오디오 트랙 포함하여 재연결
+        }
+      });
+    });
+
+    // 썸네일 클릭 시 갤러리로 이동
+    thumbBtn.addEventListener('click', () => {
+      if (isRecording) return;
+      openApp('gallery');
+    });
+
+    // 셔터 / 녹화 버튼 클릭
+    document.getElementById('shutterBtn').addEventListener('click', () => {
+      if (!activeCameraStream) return;
+
+      if (captureMode === 'photo') {
+        playRealShutterSound();
+        irisEl.classList.add('snap');
+        setTimeout(() => irisEl.classList.remove('snap'), 150);
+
+        const vw = videoEl.videoWidth || 640;
+        const vh = videoEl.videoHeight || 480;
+        const canvas = document.createElement('canvas');
+        canvas.width = vw;
+        canvas.height = vh;
+        const ctx = canvas.getContext('2d');
+
+        if (facingMode === 'user') {
+          ctx.translate(vw, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(videoEl, 0, 0, vw, vh);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+        const now = new Date();
+        galleryItems.unshift({
+          type: 'photo',
+          url: dataUrl,
+          timestamp: `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`
+        });
+        thumbBtn.innerHTML = renderLatestThumbHtml();
+      } else {
+        // 동영상 녹화 시작 또는 중지
+        if (!isRecording) {
+          if (typeof MediaRecorder === 'undefined') {
+            errorBox.style.display = 'block';
+            errorBox.textContent = '이 브라우저는 동영상 녹화(MediaRecorder)를 지원하지 않습니다.';
+            return;
+          }
+          recordedChunks = [];
+          try {
+            activeMediaRecorder = new MediaRecorder(activeCameraStream);
+          } catch (e) {
+            return;
+          }
+
+          activeMediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+          };
+
+          activeMediaRecorder.onstop = () => {
+            const blob = new Blob(recordedChunks, { type: recordedChunks[0]?.type || 'video/webm' });
+            const videoUrl = URL.createObjectURL(blob);
+            const mins = String(Math.floor(recSeconds / 60)).padStart(2, '0');
+            const secs = String(recSeconds % 60).padStart(2, '0');
+            const now = new Date();
+            galleryItems.unshift({
+              type: 'video',
+              url: videoUrl,
+              duration: `${mins}:${secs}`,
+              timestamp: `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`
+            });
+            thumbBtn.innerHTML = renderLatestThumbHtml();
+          };
+
+          playVideoBeepSound(true);
+          activeMediaRecorder.start();
+          isRecording = true;
+          recSeconds = 0;
+          recTimerText.textContent = '00:00';
+          recBadge.classList.add('active');
+          const dotIcon = document.getElementById('recDotIcon');
+          if (dotIcon) dotIcon.classList.add('recording');
+
+          recTimerInterval = setInterval(() => {
+            recSeconds++;
+            const mins = String(Math.floor(recSeconds / 60)).padStart(2, '0');
+            const secs = String(recSeconds % 60).padStart(2, '0');
+            recTimerText.textContent = `${mins}:${secs}`;
+          }, 1000);
+        } else {
+          playVideoBeepSound(false);
+          isRecording = false;
+          clearInterval(recTimerInterval);
+          recTimerInterval = null;
+          recBadge.classList.remove('active');
+          const dotIcon = document.getElementById('recDotIcon');
+          if (dotIcon) dotIcon.classList.remove('recording');
+          if (activeMediaRecorder && activeMediaRecorder.state !== 'inactive') {
+            activeMediaRecorder.stop();
+          }
+        }
+      }
+    });
+  }
+
+  // 갤러리 앱 (전체 / 사진 / 동영상 필터 및 상세 보기/재생/삭제)
+  function renderGalleryApp(filterType = 'all') {
+    appTitle.textContent = '갤러리';
+    const filtered = galleryItems.filter(item => filterType === 'all' || item.type === filterType);
+
+    const tabsHtml = `
+      <div class="gallery-tabs">
+        <div class="gallery-tab ${filterType === 'all' ? 'active' : ''}" data-filter="all">전체 (${galleryItems.length})</div>
+        <div class="gallery-tab ${filterType === 'photo' ? 'active' : ''}" data-filter="photo">사진 (${galleryItems.filter(i => i.type === 'photo').length})</div>
+        <div class="gallery-tab ${filterType === 'video' ? 'active' : ''}" data-filter="video">동영상 (${galleryItems.filter(i => i.type === 'video').length})</div>
+      </div>
+    `;
+
+    if (filtered.length === 0) {
+      appBody.innerHTML = `
+        ${tabsHtml}
+        <div style="flex:1; background:#fff; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; color:#555;">
+          <div style="font-size:44px; margin-bottom:10px;">🖼️</div>
+          <div style="font-weight:700; font-size:16px; margin-bottom:6px;">저장된 미디어가 없습니다</div>
+          <div style="font-size:13px; margin-bottom:16px;">카메라 앱에서 사진이나 동영상을 촬영하면 이곳에 보관됩니다.</div>
+          <button class="nav-btn" onclick="openApp('camera')">카메라 열기</button>
+        </div>
+      `;
+    } else {
+      appBody.innerHTML = `
+        ${tabsHtml}
+        <div class="photo-grid">
+          ${filtered.map(item => {
+            const realIdx = galleryItems.indexOf(item);
+            if (item.type === 'video') {
+              return `
+                <div class="photo-cell" onclick="viewGalleryItem(${realIdx})">
+                  <video src="${item.url}" muted preload="metadata"></video>
+                  <div class="video-badge-overlay">
+                    <span>▶ 동영상</span>
+                    <span>${item.duration || '00:01'}</span>
+                  </div>
+                </div>
+              `;
+            }
+            return `
+              <div class="photo-cell" onclick="viewGalleryItem(${realIdx})">
+                <img src="${item.url}" alt="촬영 사진">
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    appBody.querySelectorAll('.gallery-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        playTockSound();
+        renderGalleryApp(tab.dataset.filter);
+      });
+    });
+  }
+
+  function viewGalleryItem(idx) {
+    playTockSound();
+    const item = galleryItems[idx];
+    if (!item) return renderGalleryApp('all');
+
+    appTitle.textContent = `${idx + 1} / ${galleryItems.length} (${item.timestamp})`;
+    const mediaHtml = item.type === 'video'
+      ? `<video src="${item.url}" controls autoplay playsinline style="max-width:100%; max-height:78%; border:1px solid #333;"></video>`
+      : `<img src="${item.url}" style="max-width:100%; max-height:78%; object-fit:contain; border:1px solid #333;" alt="상세 보기">`;
+
+    appBody.innerHTML = `
+      <div style="flex:1; background:#000; display:flex; flex-direction:column; justify-content:space-between; align-items:center; padding:14px;">
+        <div style="flex:1; width:100%; display:flex; align-items:center; justify-content:center;">
+          ${mediaHtml}
+        </div>
+        <div style="width:100%; max-width:420px; display:flex; justify-content:space-between; gap:10px; padding-top:10px;">
+          <button class="nav-btn" onclick="renderGalleryApp('all')">목록으로</button>
+          <button class="nav-btn" style="background:linear-gradient(180deg,#e05252,#a61c1c); border-color:#690d0d;" onclick="deleteGalleryItem(${idx})">삭제</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function deleteGalleryItem(idx) {
+    playTockSound();
+    galleryItems.splice(idx, 1);
+    renderGalleryApp('all');
+  }
+
+  // 전화 앱
+  function renderPhoneApp() {
+    let dialed = '';
+    const keys = [
+      ['1', ''], ['2', 'ABC'], ['3', 'DEF'],
+      ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'],
+      ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'],
+      ['*', ''], ['0', '+'], ['#', '']
+    ];
+    appBody.innerHTML = `
+      <div class="dial-display">
+        <span id="dialNum"></span>
+        <button id="delDial" style="background:none;border:none;color:#aeb6bf;font-size:20px;cursor:pointer;">⌫</button>
+      </div>
+      <div class="dial-pad">
+        ${keys.map(k => `<div class="dial-key" data-val="${k[0]}"><strong>${k[0]}</strong><span>${k[1]}</span></div>`).join('')}
+      </div>
+      <div class="call-btn-row">
+        <button class="btn-call" id="startCallBtn">통화</button>
+      </div>
+    `;
+    const dialNumEl = document.getElementById('dialNum');
+    appBody.querySelectorAll('.dial-key').forEach(btn => {
+      btn.addEventListener('click', () => {
+        playTockSound();
+        if (dialed.length < 15) {
+          dialed += btn.dataset.val;
+          dialNumEl.textContent = dialed;
+        }
+      });
+    });
+    document.getElementById('delDial').addEventListener('click', () => {
+      playTockSound();
+      dialed = dialed.slice(0, -1);
+      dialNumEl.textContent = dialed;
+    });
+    document.getElementById('startCallBtn').addEventListener('click', () => {
+      if (!dialed) return;
+      playTockSound();
+      appBody.innerHTML = `
+        <div style="flex:1; background:linear-gradient(180deg,#1f2630,#0d1014); color:#fff; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:36px 20px;">
+          <div style="text-align:center;">
+            <div style="font-size:26px; font-weight:300;">${dialed}</div>
+            <div style="font-size:14px; color:#9aa5b4; margin-top:6px;">${osSettings.airplaneMode ? '에어플레인 모드 활성화됨' : '발신 중...'}</div>
+          </div>
+          <button onclick="renderPhoneApp()" style="width:100%; max-width:340px; height:48px; border-radius:8px; border:1px solid #6e1414; background:linear-gradient(180deg,#f05454,#b81d1d); color:#fff; font-size:17px; font-weight:700; cursor:pointer;">통화 종료</button>
+        </div>
+      `;
+    });
+  }
+
+  // 계산기 앱
+  function renderCalculatorApp() {
+    let current = '0';
+    let prev = null;
+    let op = null;
+    let resetNext = false;
+
+    const buttons = [
+      { label: 'C', cls: 'fn' }, { label: '±', cls: 'fn' }, { label: '%', cls: 'fn' }, { label: '÷', cls: 'op' },
+      { label: '7' }, { label: '8' }, { label: '9' }, { label: '×', cls: 'op' },
+      { label: '4' }, { label: '5' }, { label: '6' }, { label: '-', cls: 'op' },
+      { label: '1' }, { label: '2' }, { label: '3' }, { label: '+', cls: 'op' },
+      { label: '0' }, { label: '.' }, { label: '⌫' }, { label: '=', cls: 'op' }
+    ];
+
+    appBody.innerHTML = `
+      <div class="calc-screen" id="calcDisp">0</div>
+      <div class="calc-grid">
+        ${buttons.map(b => `<button class="calc-btn ${b.cls || ''}" data-key="${b.label}">${b.label}</button>`).join('')}
+      </div>
+    `;
+
+    const disp = document.getElementById('calcDisp');
+    appBody.querySelectorAll('.calc-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        playTockSound();
+        const k = btn.dataset.key;
+        if (!isNaN(k) || k === '.') {
+          if (resetNext) { current = '0'; resetNext = false; }
+          if (k === '.' && current.includes('.')) return;
+          current = current === '0' && k !== '.' ? k : current + k;
+        } else if (k === 'C') {
+          current = '0'; prev = null; op = null;
+        } else if (k === '⌫') {
+          current = current.length > 1 ? current.slice(0, -1) : '0';
+        } else if (k === '±') {
+          current = String(parseFloat(current) * -1);
+        } else if (k === '%') {
+          current = String(parseFloat(current) / 100);
+        } else if (['+', '-', '×', '÷'].includes(k)) {
+          prev = parseFloat(current);
+          op = k;
+          resetNext = true;
+        } else if (k === '=' && op && prev !== null) {
+          const cur = parseFloat(current);
+          let res = 0;
+          if (op === '+') res = prev + cur;
+          if (op === '-') res = prev - cur;
+          if (op === '×') res = prev * cur;
+          if (op === '÷') res = cur === 0 ? '오류' : prev / cur;
+          current = typeof res === 'number' ? String(Number(res.toFixed(6))) : res;
+          op = null; prev = null; resetNext = true;
+        }
+        disp.textContent = current;
+      });
+    });
+  }
+
+  // 메모 앱
+  function renderNotesApp() {
+    appBody.innerHTML = `
+      <div class="notes-wrap">
+        <textarea class="notes-textarea" id="memoArea">${savedMemo}</textarea>
+      </div>
+    `;
+    const area = document.getElementById('memoArea');
+    area.addEventListener('keydown', () => playTockSound());
+    area.addEventListener('input', (e) => {
+      savedMemo = e.target.value;
+    });
+  }
+
+  // 메시지 앱
+  function renderMessagesApp() {
+    appBody.innerHTML = `
+      <div class="chat-list" id="chatList"></div>
+      <div class="chat-input-bar">
+        <input type="text" id="chatInput" placeholder="문자 메시지 입력...">
+        <button class="nav-btn" id="sendMsgBtn">전송</button>
+      </div>
+    `;
+    const listEl = document.getElementById('chatList');
+    const inputEl = document.getElementById('chatInput');
+
+    function drawBubbles() {
+      listEl.innerHTML = chatHistory.map(m => `<div class="bubble ${m.type}">${m.text}</div>`).join('');
+      listEl.scrollTop = listEl.scrollHeight;
+    }
+    drawBubbles();
+
+    function sendMsg() {
+      const val = inputEl.value.trim();
+      if (!val) return;
+      playTockSound();
+      chatHistory.push({ type: 'sent', text: val });
+      inputEl.value = '';
+      drawBubbles();
+    }
+
+    document.getElementById('sendMsgBtn').addEventListener('click', sendMsg);
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendMsg();
+      else playTockSound();
+    });
+  }
+
+  // iPod 앱
+  function renderIpodApp() {
+    const t = tracks[trackIdx];
+    appBody.innerHTML = `
+      <div class="ipod-wrap">
+        <div style="text-align:center;">
+          <div style="font-size:12px; color:#9ba3ae;">${t.artist}</div>
+          <div style="font-size:15px; font-weight:700; margin-top:2px;">${t.title}</div>
+        </div>
+        <div class="album-art">
+          <div style="font-size:52px;">🎵</div>
+          <div style="font-size:13px; font-weight:700; margin-top:8px;">iPod Classic</div>
+        </div>
+        <div class="ipod-controls">
+          <div style="height:6px; background:#333; border-radius:3px; overflow:hidden;">
+            <div style="width:${isPlayingMusic ? '65%' : '25%'}; height:100%; background:#54a3ff;"></div>
+          </div>
+          <div class="ipod-btns">
+            <button class="ipod-btn" id="prevTrack">⏮</button>
+            <button class="ipod-btn" id="playPauseBtn">${isPlayingMusic ? '⏸' : '▶'}</button>
+            <button class="ipod-btn" id="nextTrack">⏭</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.getElementById('playPauseBtn').addEventListener('click', () => {
+      isPlayingMusic = !isPlayingMusic;
+      playTockSound();
+      renderIpodApp();
+    });
+    document.getElementById('prevTrack').addEventListener('click', () => {
+      trackIdx = (trackIdx - 1 + tracks.length) % tracks.length;
+      playTockSound();
+      renderIpodApp();
+    });
+    document.getElementById('nextTrack').addEventListener('click', () => {
+      trackIdx = (trackIdx + 1) % tracks.length;
+      playTockSound();
+      renderIpodApp();
+    });
+  }
+
+  // 설정 앱 (에어플레인 모드, 통신사, 배경화면, 밝기, 효과음, 키보드 클릭음, 배터리 잔량 표시, 데이터 초기화)
+  function applyOsSettings() {
+    const homeEl = document.getElementById('homeScreen');
+    homeEl.classList.remove('wallpaper-droplets', 'wallpaper-earth');
+    if (osSettings.wallpaper === 'droplets') homeEl.classList.add('wallpaper-droplets');
+    if (osSettings.wallpaper === 'earth') homeEl.classList.add('wallpaper-earth');
+
+    const signalBars = document.getElementById('signalBars');
+    const carrierDisp = document.getElementById('carrierDisplay');
+    const netDisp = document.getElementById('networkDisplay');
+    if (osSettings.airplaneMode) {
+      signalBars.style.display = 'none';
+      carrierDisp.textContent = '✈️';
+      netDisp.style.display = 'none';
+    } else {
+      signalBars.style.display = 'flex';
+      carrierDisp.textContent = osSettings.carrier;
+      netDisp.style.display = 'inline';
+    }
+
+    document.getElementById('batteryPctText').style.display = osSettings.showBatteryPct ? 'inline' : 'none';
+    document.getElementById('screenContainer').style.setProperty('--screen-brightness', osSettings.brightness / 100);
+  }
+
+  function renderSettingsApp() {
+    appBody.innerHTML = `
+      <div class="settings-wrap">
+        <div class="settings-section-title">네트워크 및 통신</div>
+        <div class="settings-group">
+          <div class="settings-row">
+            <span>✈️ 에어플레인 모드</span>
+            <div class="classic-switch ${osSettings.airplaneMode ? 'on' : ''}" id="swAirplane">
+              <span>ON</span><span>OFF</span><div class="knob"></div>
+            </div>
+          </div>
+          <div class="settings-row">
+            <span>통신사 이름</span>
+            <select class="settings-select" id="selCarrier">
+              <option value="OLLEH" ${osSettings.carrier === 'OLLEH' ? 'selected' : ''}>OLLEH</option>
+              <option value="SKT" ${osSettings.carrier === 'SKT' ? 'selected' : ''}>SKT</option>
+              <option value="AT&T" ${osSettings.carrier === 'AT&T' ? 'selected' : ''}>AT&T</option>
+              <option value="SoftBank" ${osSettings.carrier === 'SoftBank' ? 'selected' : ''}>SoftBank</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="settings-section-title">화면 및 배경화면</div>
+        <div class="settings-group">
+          <div class="settings-row">
+            <span>홈 배경화면</span>
+            <select class="settings-select" id="selWallpaper">
+              <option value="black" ${osSettings.wallpaper === 'black' ? 'selected' : ''}>클래식 블랙 (기본)</option>
+              <option value="droplets" ${osSettings.wallpaper === 'droplets' ? 'selected' : ''}>물방울 테마</option>
+              <option value="earth" ${osSettings.wallpaper === 'earth' ? 'selected' : ''}>지구본 우주</option>
+            </select>
+          </div>
+          <div class="settings-row">
+            <span>화면 밝기 (${osSettings.brightness}%)</span>
+            <input type="range" min="35" max="115" value="${osSettings.brightness}" class="settings-slider" id="rngBrightness">
+          </div>
+          <div class="settings-row">
+            <span>배터리 잔량(%) 표시</span>
+            <div class="classic-switch ${osSettings.showBatteryPct ? 'on' : ''}" id="swBatteryPct">
+              <span>ON</span><span>OFF</span><div class="knob"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section-title">사운드 및 시스템</div>
+        <div class="settings-group">
+          <div class="settings-row">
+            <span>시스템 및 셔터 효과음</span>
+            <div class="classic-switch ${osSettings.soundEffects ? 'on' : ''}" id="swSoundEffects">
+              <span>ON</span><span>OFF</span><div class="knob"></div>
+            </div>
+          </div>
+          <div class="settings-row">
+            <span>키보드 및 터치 클릭음</span>
+            <div class="classic-switch ${osSettings.keyboardClick ? 'on' : ''}" id="swKeyboardClick">
+              <span>ON</span><span>OFF</span><div class="knob"></div>
+            </div>
+          </div>
+          <div class="settings-row">
+            <span>OS 버전</span>
+            <span style="color:#58769e;">Classic OS 3.1.3 (7E18)</span>
+          </div>
+          <div class="settings-row" style="justify-content:center; cursor:pointer; color:#c92424;" id="btnResetAll">
+            모든 미디어 및 설정 초기화
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('swAirplane').addEventListener('click', () => {
+      osSettings.airplaneMode = !osSettings.airplaneMode;
+      playTockSound();
+      applyOsSettings();
+      renderSettingsApp();
+    });
+
+    document.getElementById('selCarrier').addEventListener('change', (e) => {
+      osSettings.carrier = e.target.value;
+      playTockSound();
+      applyOsSettings();
+    });
+
+    document.getElementById('selWallpaper').addEventListener('change', (e) => {
+      osSettings.wallpaper = e.target.value;
+      playTockSound();
+      applyOsSettings();
+    });
+
+    document.getElementById('rngBrightness').addEventListener('input', (e) => {
+      osSettings.brightness = Number(e.target.value);
+      applyOsSettings();
+    });
+
+    document.getElementById('swBatteryPct').addEventListener('click', () => {
+      osSettings.showBatteryPct = !osSettings.showBatteryPct;
+      playTockSound();
+      applyOsSettings();
+      renderSettingsApp();
+    });
+
+    document.getElementById('swSoundEffects').addEventListener('click', () => {
+      osSettings.soundEffects = !osSettings.soundEffects;
+      if (osSettings.soundEffects) playTockSound();
+      renderSettingsApp();
+    });
+
+    document.getElementById('swKeyboardClick').addEventListener('click', () => {
+      osSettings.keyboardClick = !osSettings.keyboardClick;
+      if (osSettings.keyboardClick) playTockSound();
+      renderSettingsApp();
+    });
+
+    document.getElementById('btnResetAll').addEventListener('click', () => {
+      galleryItems = [];
+      savedMemo = '2009년 감성의 레트로 스마트폰 메모장입니다.\n하단 원형 홈 버튼을 누르면 홈 화면으로 돌아갑니다.';
+      osSettings.airplaneMode = false;
+      osSettings.carrier = 'OLLEH';
+      osSettings.wallpaper = 'black';
+      osSettings.brightness = 100;
+      osSettings.showBatteryPct = false;
+      osSettings.soundEffects = true;
+      osSettings.keyboardClick = true;
+      playLockClickSound(true);
+      applyOsSettings();
+      renderSettingsApp();
+    });
+  }
+</script>
+</body>
+</html>
